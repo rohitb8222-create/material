@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sumeet Elko - Final Version</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root { --primary: #1e40af; --bg: #f3f4f6; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; }
+        .form-card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); width: 100%; max-width: 480px; }
+        h2 { text-align: center; color: var(--primary); margin-top: 0; text-transform: uppercase; }
+        .field { margin-bottom: 12px; }
+        label { display: block; font-size: 13px; font-weight: bold; margin-bottom: 5px; color: #475569; }
+        input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
+        .items-box { background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 12px; }
+        .item-row { display: flex; gap: 5px; margin-bottom: 8px; }
+        .item-row input[type="text"] { flex: 3; }
+        .item-row input[type="number"] { flex: 1; }
+        .add-btn { background: #10b981; color: white; border: none; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: bold; margin-bottom: 10px; }
+        .main-btn { width: 100%; padding: 14px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; margin-top: 10px; }
+        #download-btn { display: none; background: #059669; }
+
+        /* PDF / Receipt Preview */
+        #live-receipt { background: white; width: 100%; max-width: 650px; padding: 30px; border: 2px solid #000; color: black; display: none; margin-top: 20px; }
+        .r-header { text-align: center; border-bottom: 4px solid var(--primary); padding-bottom: 10px; margin-bottom: 20px; }
+        .r-header h1 { margin: 0; font-size: 36px; color: var(--primary); }
+        .r-info { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 16px; }
+        .r-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+        .r-table th, .r-table td { border: 1px solid #000; padding: 10px; text-align: left; }
+        
+        /* Image Stretch Logic */
+        .photo-box { margin-top: 20px; border: 1px solid #ddd; padding: 10px; text-align: center; }
+        .photo-box img { width: 100%; height: auto; max-height: 400px; object-fit: contain; border: 1px solid #000; }
+        
+        .r-sigs { margin-top: 50px; display: flex; justify-content: space-between; font-weight: bold; font-size: 14px; }
+        .sig-col { border-top: 2px solid #000; width: 150px; text-align: center; padding-top: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="form-card">
+    <h2>Sumeet Elko</h2>
+    <div class="field"><label>Employee Name</label><input type="text" id="uName" required></div>
+    <div class="field"><label>Employee ID</label><input type="text" id="uEid"></div>
+    <div class="field"><label>Department</label><input type="text" id="uDept"></div>
+    
+    <div class="items-box">
+        <label>Items List</label>
+        <div id="items-list">
+            <div class="item-row">
+                <input type="text" class="i-name" placeholder="Item Name">
+                <input type="number" class="i-qty" placeholder="Qty">
+            </div>
+        </div>
+        <button class="add-btn" onclick="addNewItemRow()">+ Add More</button>
+    </div>
+
+    <div class="field"><label>Hard Copy Photo</label><input type="file" id="uFile" accept="image/*" capture="environment"></div>
+    
+    <button class="main-btn" id="genBtn" onclick="generatePreview()">१. Generate Receipt</button>
+    <button id="download-btn" class="main-btn" onclick="saveAsPDF()">२. Download PDF</button>
+</div>
+
+<div id="live-receipt">
+    <div class="r-header"><h1>SUMEET ELKO</h1><p style="font-weight:bold; text-decoration: underline;">STATIONARY REQUISITION SLIP</p></div>
+    <div class="r-info">
+        <div><p><strong>Employee:</strong> <span id="pName"></span></p><p><strong>ID:</strong> <span id="pEid"></span></p></div>
+        <div style="text-align: right;"><p><strong>Date:</strong> <span id="pDate"></span></p><p><strong>Dept:</strong> <span id="pDept"></span></p></div>
+    </div>
+    <table class="r-table">
+        <thead><tr><th>Sr.</th><th>Material Description</th><th style="width: 80px; text-align: center;">Qty</th></tr></thead>
+        <tbody id="pTableBody"></tbody>
+    </table>
+    <div class="photo-box"><p style="text-align: left; font-weight: bold;">Attachment:</p><img id="pImg" src=""></div>
+    <div class="r-sigs"><div class="sig-col">HOD Sign</div><div class="sig-col">Receiver Sign</div><div class="sig-col">Admin Sign</div></div>
+</div>
+
+<script>
+    // --- तुमची नवीन GOOGLE SCRIPT URL येथे टाका ---
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzfNn5T1JYZJPTqk0ysmAiW4wh6A0bHNExgg5NzYyUpDir0ufEKbwP3aVgtOPhgdD0/exec";
+
+    function addNewItemRow() {
+        const div = document.createElement('div');
+        div.className = 'item-row';
+        div.innerHTML = `<input type="text" class="i-name" placeholder="Item Name"><input type="number" class="i-qty" placeholder="Qty">`;
+        document.getElementById('items-list').appendChild(div);
+    }
+
+    async function generatePreview() {
+        const name = document.getElementById('uName').value;
+        if(!name) { alert("नाव भरा!"); return; }
+
+        document.getElementById('pName').innerText = name;
+        document.getElementById('pEid').innerText = document.getElementById('uEid').value;
+        document.getElementById('pDept').innerText = document.getElementById('uDept').value;
+        document.getElementById('pDate').innerText = new Date().toLocaleString();
+
+        const names = document.getElementsByClassName('i-name');
+        const qtys = document.getElementsByClassName('i-qty');
+        const tbody = document.getElementById('pTableBody');
+        tbody.innerHTML = "";
+        let itemsData = [];
+
+        for(let i=0; i < names.length; i++) {
+            let n = names[i].value.trim();
+            let q = qtys[i].value.trim();
+            if(n !== "") {
+                tbody.innerHTML += `<tr><td>${i+1}</td><td>${n}</td><td style="text-align:center;">${q}</td></tr>`;
+                // 'name' आणि 'qty' कीज नीट सेट केल्या आहेत
+                itemsData.push({ name: n, qty: q });
+            }
+        }
+
+        const file = document.getElementById('uFile').files[0];
+        if(file) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                document.getElementById('pImg').src = e.target.result;
+                document.getElementById('live-receipt').style.display = 'block';
+                document.getElementById('download-btn').style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Google Sheet ला डेटा पाठवणे
+        fetch(SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({
+                empName: name,
+                deptName: document.getElementById('uDept').value,
+                empId: document.getElementById('uEid').value,
+                itemsList: itemsData
+            })
+        });
+    }
+
+    async function saveAsPDF() {
+        const { jsPDF } = window.jspdf;
+        const canvas = await html2canvas(document.getElementById('live-receipt'), { scale: 2, useCORS: true });
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth() - 10;
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+        pdf.addImage(imgData, 'JPEG', 5, 5, pdfWidth, pdfHeight);
+        pdf.save(`Receipt_${document.getElementById('uName').value}.pdf`);
+    }
+</script>
+</body>
+</html>
